@@ -202,3 +202,25 @@ main{max-width:1640px}
 .tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
 @media(max-width:1440px){main{padding-left:16px;padding-right:16px}.lcard{padding:14px}.lcard th{white-space:normal}.lcard th,.lcard td{padding-left:7px;padding-right:7px}.lcard th.outcol,.lcard td.outcol{min-width:140px}}
 
+
+/* v1.7.3 Prep Packages */
+.mrl .small{display:inline}
+.pphd h1{margin-bottom:4px}
+.ppseg{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.ppseg button{border:1px solid #d9dde6;background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;color:#4a5263}
+.ppseg button.on{background:#2f5bea;border-color:#2f5bea;color:#fff}
+.pplist{display:flex;flex-direction:column;gap:10px}
+.ppitem{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap;border:1px solid #e5e8ef;border-left:4px solid #2f5bea;border-radius:10px;padding:12px 14px;background:#fff}
+.ppitem.past{border-left-color:#c7ccd8}
+.ppmain{flex:1 1 320px;min-width:0}
+.ppco{font-weight:700;font-size:16px}
+.pprole{margin:2px 0 6px}
+.chip.ppup{background:#dcfae6;color:#067647}
+.chip.pppast{background:#f1f3f8;color:#4a5263}
+.ppfiles{display:flex;flex-direction:column;gap:6px;align-items:flex-end;justify-content:center}
+.ppfile{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ppfn{font-size:12px;color:#4a5263;word-break:break-all}
+.ppfile .btn{padding:4px 10px;font-size:12px;border:0;cursor:pointer;text-decoration:none}
+.ppfile .btn.ghost{background:#eef0f4;color:#333}
+.ppnone{font-size:13px;font-weight:600;color:#9a6700;background:#fef6e1;border-radius:8px;padding:6px 10px}
+@media (max-width:640px){.ppfiles{align-items:flex-start}.ppfile{justify-content:flex-start}}

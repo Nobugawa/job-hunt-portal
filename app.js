@@ -356,7 +356,7 @@ if(!window._carKeys){window._carKeys=1;addEventListener('keydown',e=>{
 if((location.hash.slice(1)||'/').startsWith('/app/'))nav();
 
 /* ===== v1.5.7: My rating (Philos's own 1–5 ratings; separate from computed Fit) ===== */
-const MR_F=[['enjoyment','Enjoyment'],['culture','Culture'],['people','People'],['growth','Future growth'],['mission','Mission']];
+const MR_F=[['enjoyment','Enjoyment'],['culture','Culture'],['people','People'],['growth','Future growth'],['mission','Mission'],['workload','Workload','how manageable the workload looks'],['pay','Pay','how good the pay is']];/* v1.7.3: + Workload, Pay */
 const MR_KEY='jhp_list_mr';
 F.mr=(()=>{try{return sessionStorage.getItem(MR_KEY)||''}catch(e){return''}})();
 const mrCalc=r=>{r=r||{};const v=MR_F.map(([k])=>r[k]).filter(x=>x!=null&&x!=='');
@@ -393,7 +393,7 @@ rows=function(){_rows157();
   const mob=tr.querySelector('.mob');if(mob&&a.myOverall!=null)mob.insertAdjacentHTML('beforeend',` · ${mrBadge(a)}`)});
  if(F.mr){const c=$('#cnt');if(c&&!/rating/.test(c.textContent))c.textContent+=` · my rating filter: ${$('#mr')?$('#mr').selectedOptions[0].textContent:F.mr}`}};
 function mrCard(a){const r=(window.RATINGS||{})[a.id]||{};const c=mrCalc(r);const ch=isChisholm(a);
- const row=([k,l])=>`<div class="mrrow${k==='mission'&&ch?' hl':''}" data-f="${k}"><span class="mrl">${l}${k==='mission'?`<span class="small muted"> ${ch?'· key for this Chisholm / Track F role':'· esp. Chisholm roles'}</span>`:''}</span><span class="mrbtns">${[1,2,3,4,5].map(n=>`<button type="button" class="mrn${r[k]===n?' on':''}${r[k]!=null&&n<=r[k]?' fill':''}" data-v="${n}" title="${r[k]===n?'Click again to clear':l+': '+n}">${n}</button>`).join('')}</span></div>`;
+ const row=(f)=>{const [k,l]=f;return `<div class="mrrow${k==='mission'&&ch?' hl':''}" data-f="${k}"><span class="mrl">${l}${f[2]?`<span class="small muted"> · ${esc(f[2])}</span>`:''}${k==='mission'?`<span class="small muted"> ${ch?'· key for this Chisholm / Track F role':'· esp. Chisholm roles'}</span>`:''}</span><span class="mrbtns">${[1,2,3,4,5].map(n=>`<button type="button" class="mrn${r[k]===n?' on':''}${r[k]!=null&&n<=r[k]?' fill':''}" data-v="${n}" title="${r[k]===n?'Click again to clear':l+': '+n}">${n}</button>`).join('')}</span></div>`};
  return`<div class="card" id="myrate" style="margin-bottom:16px"><h2>⭐ My rating <span class="small muted" style="font-weight:400">· how much you like this role (separate from Fit)</span></h2>
  ${window.RATINGS_OK===false?'<p class="small" style="color:#b42318">Ratings table not set up yet (run alter_v157_role_ratings.sql).</p>':''}
  <div class="mrgrid">${MR_F.map(row).join('')}</div>
@@ -943,3 +943,58 @@ const _list170=list;
 list=function(){_list170();const tb=document.getElementById('tb');const t=tb&&tb.closest('table');if(!t)return;const c=t.closest('.card');if(c)c.classList.add('lcard');
  if(!t.parentElement.classList.contains('tblwrap')){const w=document.createElement('div');w.className='tblwrap';t.parentNode.insertBefore(w,t);w.appendChild(t)}};
 if(location.hash.startsWith('#/list'))list();
+
+/* ===== v1.7.3: Prep Packages library (prep_packages table + files in the private docs bucket) =====
+   A "Prep Packages" tab lists every interview prep document: company, role, interview date/time (ET),
+   document date stamp, Upcoming/Past, and Open / Download links (PDF, DOCX). Files open through a
+   signed URL created on click for the signed-in owner (same path as résumé PDFs).
+   Upcoming/Past is computed from the interview date, so it never needs a manual update.
+   Each role's detail page shows its own prep packages in a card. */
+const ppTZ='America/New_York';
+const ppDate=t=>t?new Date(t):null;
+const ppDay=t=>t?new Date(t).toLocaleDateString('en-US',{timeZone:ppTZ,weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
+const ppTime=t=>t?new Date(t).toLocaleTimeString('en-US',{timeZone:ppTZ,hour:'numeric',minute:'2-digit'}):'';
+function ppWhen(p){const s=ppDate(p.interview_at);if(!s)return 'Interview date not recorded';const e=ppDate(p.interview_end);
+ return ppDay(s)+' · '+ppTime(s)+(e?'–'+ppTime(e):'')+' ET'}
+function ppEnd(p){return ppDate(p.interview_end)||ppDate(p.interview_at)}
+function ppUpcoming(p){const e=ppEnd(p);return !!e&&e.getTime()>=Date.now()}
+function ppSorted(list){const up=list.filter(ppUpcoming).sort((a,b)=>ppDate(a.interview_at)-ppDate(b.interview_at));
+ const past=list.filter(p=>!ppUpcoming(p)).sort((a,b)=>(ppDate(b.interview_at)||0)-(ppDate(a.interview_at)||0));return up.concat(past)}
+function ppStatus(p){return ppUpcoming(p)?'<span class="chip ppup">Upcoming</span>':'<span class="chip pppast">Past</span>'}
+function ppFiles(p){const f=Array.isArray(p.files)?p.files:[];
+ if(p.status==='not_built'||!f.length)return `<span class="ppnone">${esc(p.status==='not_built'?(p.title||'Prep package not built yet'):'No file')}</span>`;
+ return f.map(x=>`<span class="ppfile"><span class="ppfn">📄 ${esc(x.name||x.path.split('/').pop())}</span>
+  <a href="#" class="btn ppopen" data-p="${esc(x.path)}">Open ${esc(x.label||'')}</a>
+  <a href="#" class="btn ghost ppdl" data-p="${esc(x.path)}" data-n="${esc(x.name||x.path.split('/').pop())}">Download</a></span>`).join('')}
+function ppItem(p,showApp){const a=p.application_id&&A.find(x=>x.id===p.application_id);
+ return `<div class="ppitem${ppUpcoming(p)?'':' past'}"><div class="ppmain">
+  <div class="ppco">${showApp&&p.application_id?(a?`<a href="#/app/${esc(p.application_id)}">${esc(p.company)}</a>`:esc(p.company))+` <span class="small muted">${esc(p.application_id)}</span>`:esc(p.company)}</div>
+  <div class="pprole">${esc(p.role)} ${ppStatus(p)}</div>
+  <div class="small"><b>Interview:</b> ${esc(ppWhen(p))}</div>
+  ${p.interview_note?`<div class="small muted">${esc(p.interview_note)}</div>`:''}
+  ${p.status==='not_built'?'':`<div class="small"><b>Document:</b> ${esc(p.title)}${p.doc_stamp?` <span class="muted">· dated ${esc(p.doc_stamp)}</span>`:''}</div>`}
+  ${p.notes?`<div class="small muted">${esc(p.notes)}</div>`:''}</div>
+  <div class="ppfiles">${ppFiles(p)}</div></div>`}
+function ppBind(root){if(!root)return;
+ root.querySelectorAll('.ppopen').forEach(b=>b.onclick=ev=>{ev.preventDefault();openDoc(b.dataset.p,b)});
+ root.querySelectorAll('.ppdl').forEach(b=>b.onclick=ev=>{ev.preventDefault();openDoc(b.dataset.p,b,b.dataset.n)})}
+const PPF={f:'all'};
+function ppPage(){document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.dataset.v==='prep'));
+ const all=ppSorted(window.PP||[]);const nUp=all.filter(ppUpcoming).length;
+ const list=PPF.f==='upcoming'?all.filter(ppUpcoming):PPF.f==='past'?all.filter(p=>!ppUpcoming(p)):all;
+ $('#app').innerHTML=`<div class="card" id="pppage"><div class="pphd"><div><h1>📚 Prep Packages</h1><p class="sub muted">Interview prep documents in one place, so you don't have to dig through the chat. Upcoming interviews first (soonest at the top), then past ones (most recent first). Files open from private storage with a short-lived link.</p></div></div>
+  <div class="ppseg">${[['all',`All (${all.length})`],['upcoming',`Upcoming (${nUp})`],['past',`Past (${all.length-nUp})`]].map(([k,l])=>`<button type="button" data-f="${k}" class="${PPF.f===k?'on':''}">${l}</button>`).join('')}</div>
+  ${window.PP_OK===false?'<p class="small" style="color:#b42318">Prep Packages table not set up yet (run alter_v173_prep_packages.sql).</p>':''}
+  <div class="pplist">${list.length?list.map(p=>ppItem(p,true)).join(''):'<p class="muted">No prep packages here yet.</p>'}</div></div>`;
+ document.querySelectorAll('#pppage .ppseg button').forEach(b=>b.onclick=()=>{PPF.f=b.dataset.f;ppPage()});
+ ppBind($('#pppage'))}
+function ppCard(a){const list=ppSorted((window.PP||[]).filter(p=>p.application_id===a.id));
+ return `<div class="card" id="ppcard" style="margin-bottom:16px"><h2>📚 Prep packages${list.length?` <span class="small muted">· ${list.length}</span>`:''} <a href="#/prep" class="small" style="font-weight:400;float:right">All prep packages →</a></h2>
+  ${list.length?`<div class="pplist">${list.map(p=>ppItem(p,false)).join('')}</div>`:'<p class="small muted">No prep package for this role yet.</p>'}</div>`}
+function ppMount(a){const old=$('#ppcard');const html=ppCard(a);
+ if(old)old.outerHTML=html;else{const col=document.querySelector('.dgrid > div:first-child');if(!col)return;const mr=$('#myrate');
+  if(mr&&mr.parentElement===col)mr.insertAdjacentHTML('afterend',html);else col.insertAdjacentHTML('afterbegin',html)}
+ ppBind($('#ppcard'))}
+const _dash173=dash;dash=function(){if(location.hash.startsWith('#/prep'))return ppPage();return _dash173()};
+const _detail173=detail;detail=function(id){_detail173(id);const a=A.find(x=>x.id===id);if(!a)return;ppMount(a)};
+nav();
