@@ -95,7 +95,7 @@ function nav(){const h=location.hash.slice(1)||'/';document.querySelectorAll('na
  if(h.startsWith('/app/'))detail(h.slice(5));else if(h.startsWith('/list'))list();else dash();scrollTo(0,0)}
 $('#asof').textContent=fmtD(TODAY)+', '+TODAY.slice(0,4);addEventListener('hashchange',nav);nav();
 /* ===== v0.2.0 detail enhancements ===== */
-const ICON={package:['📦','Package built'],submitted:['🚀','Submitted'],confirmation:['✅','Confirmation'],email:['✉️','Email'],followup:['🔔','Follow-up'],note:['📝','Note']};
+const ICON={package:['📦','Package built'],submitted:['🚀','Submitted'],confirmation:['✅','Confirmation'],email:['✉️','Email'],followup:['🔔','Follow-up'],note:['📝','Note'],update:['🗂️','Update']};
 const CH={Email:'✉️',LinkedIn:'in',InMail:'in',Phone:'📞'};
 const host=u=>{try{return new URL(u).hostname.replace('www.','')}catch(e){return u}};
 const src=u=>u?`<a class="src" href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a>`:'';
@@ -129,8 +129,44 @@ function peoplePanel(a){const cs=(window.CONTACTS||[]).filter(c=>(a.companyId&&c
  <table class="crm"><thead><tr><th>Date</th><th>Channel</th><th>Dir.</th><th>Summary</th><th>Next step</th></tr></thead><tbody>${log.length?log.map(i=>`<tr><td>${fmtD(i.date)}</td><td>${CH[i.channel]||''} ${esc(i.channel)}</td><td>${i.direction==='Outbound'?'→ Out':'← In'}</td><td>${i.status==='drafted'?'<span class="chip s-Package">drafted, not sent</span> ':''}${esc(i.summary)}</td><td>${esc(i.next)}</td></tr>`).join(''):'<tr><td colspan="5" class="muted">No interactions yet</td></tr>'}</tbody></table></div>`}).join('')
  :`<div class="empty"><b>No people yet</b><div class="small muted">Hiring manager / recruiter not identified. </div>${findPeople(a,1)}</div>`;
  return`<div class="card"><h2>👥 Key people${cs.length?` <span class="small muted">· ${cs.length}</span>`:''}</h2>${body}${cs.length?findPeople(a,0):''}</div>`}
-function activityPanel(a){const acts=(window.ACTIVITIES||[]).filter(x=>x.appId===a.id).sort((x,y)=>x.date.localeCompare(y.date)||x.seq-y.seq);
- return`<div class="card"><h2>🗂 Activity</h2>${acts.length?`<div class="act">${acts.map(x=>`<div class="ai"><div class="ic">${ICON[x.type][0]}</div><div><div class="small muted">${fmtD(x.date)}${x.dateInferred?' (approx.)':''} · ${ICON[x.type][1]}</div><div>${esc(x.text)}</div>${x.details.length?`<details><summary>details</summary>${x.details.map(d=>`<code>${esc(d)}</code>`).join('')}</details>`:''}</div></div>`).join('')}</div>`:'<p class="muted">No activity</p>'}</div>`}
+/* v1.7.5 helpers: must exist before the v0.2 nav() that renders the activity log */
+const REAL_UPD=/(?:^|\n)\s*(?:[-*•]\s*)?\*{0,2}Update\s+20\d{2}-\d{2}-\d{2}/;
+const PATH_RE=/(?:\/workspace\/|\b(?:applications|backup|job-hunt|scripts|docs)\/)[^\s,;:)'"`]+/g;
+const fileName=p=>String(p||'').replace(/\/$/,'').split('/').pop();
+const shortPaths=s=>String(s||'').replace(PATH_RE,p=>fileName(p));
+function mdLite(s){let t=esc(shortPaths(s));t=t.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');t=t.replace(/`([^`]+)`/g,'<code>$1</code>');t=t.replace(/\*{2,}/g,'');t=t.replace(/\n+/g,'<br>');return t}
+function splitReal(text){const s=String(text||'');const m=s.search(REAL_UPD);if(m<0)return{plain:s.trim(),updates:[]};
+ const plain=s.slice(0,m).trim();const rest=s.slice(m);
+ const updates=[];const re=/(?:^|\n)\s*(?:[-*•]\s*)?\*{0,2}Update\s+(20\d{2}-\d{2}-\d{2})(\s+\d{1,2}:\d{2}\s*(?:AM|PM)(?:\s*ET)?)?((?:\s*\([^)]+\))?)?\s*:?\*{0,2}\s*/gi;
+ const hits=[...rest.matchAll(re)];
+ hits.forEach((h,i)=>{const end=i+1<hits.length?hits[i+1].index:rest.length;const when=[h[2],h[3]].filter(Boolean).join('').trim();
+  updates.push({date:h[1],when,text:rest.slice(h.index+h[0].length,end).trim()})});
+ return{plain,updates}}
+const ACT_CAP=5;
+const ICON_FALLBACK=['📝','Update'];
+function actIcon(ty){return ICON[ty]||ICON_FALLBACK}
+function actMins(x){const m=String(x.text||x.when||'').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);if(!m)return x.seq||0;let h=+m[1]%12;if(/pm/i.test(m[3]))h+=12;return h*60+(+m[2])}
+function actWhen(x){const d=x.date?fmtD(x.date):'';const tm=String(x.when||x.text||'').match(/(\d{1,2}:\d{2}\s*(?:AM|PM)(?:\s*ET)?)/i);return(d||'')+(tm?' · '+tm[1].replace(/\s+/g,' '):'')+(x.dateInferred?' (approx.)':'')}
+function actSort(list){return list.slice().sort((a,b)=>{const dc=(b.date||'').localeCompare(a.date||'');if(dc)return dc;const tm=actMins(b)-actMins(a);if(tm)return tm;return(b.seq||0)-(a.seq||0)})}
+function mergeActs(a){const base=(window.ACTIVITIES||[]).filter(x=>x.appId===a.id).map(x=>({...x,details:x.details||[]}));
+ const extra=(splitReal(a.real).updates||[]).map((u,i)=>({appId:a.id,date:u.date,when:u.when,type:'update',text:(u.when?`Update ${u.date} ${u.when}: `:`Update ${u.date}: `)+u.text,details:[],seq:800+i,fromReal:true}));
+ const key=x=>((x.date||'')+'|'+String(x.text||'').replace(/^Update\s+20\d{2}-\d{2}-\d{2}[^:]*:\s*/i,'').slice(0,80)).toLowerCase();
+ const seen=new Set(base.map(key));
+ extra.forEach(x=>{if(!seen.has(key(x))){base.push(x);seen.add(key(x))}});
+ return actSort(base)}
+function actFiles(x){const ds=(x.details||[]).filter(Boolean);if(!ds.length)return'';
+ return`<details class="actfiles"><summary>${ds.length} file${ds.length===1?'':'s'}</summary>${ds.map(d=>`<code title="${esc(d)}">${esc(fileName(d))}</code>`).join(' ')}</details>`}
+function actItem(x){const ic=actIcon(x.type);
+ return`<div class="ai"><div class="ic">${ic[0]}</div><div><div class="small muted">${esc(actWhen(x))} · ${esc(ic[1])}</div><div class="acttxt">${mdLite(x.text)}</div>${actFiles(x)}</div></div>`}
+function activityPanel(a){const acts=mergeActs(a);const n=acts.length;const cap=window._ACT_ALL&&window._ACT_ALL[a.id]?n:ACT_CAP;
+ const shown=acts.slice(0,cap);const more=n-shown.length;
+ return`<div class="card" id="actlog"><h2>🗂 Activity & update log${n?` <span class="small muted">· ${n}</span>`:''}</h2>${n?`<div class="act">${shown.map(actItem).join('')}</div>${more?`<button type="button" class="btn ghost actmore" data-id="${esc(a.id)}">Show all ${n} entries</button>`:n>ACT_CAP?`<button type="button" class="btn ghost actmore" data-id="${esc(a.id)}" data-fewer="1">Show fewer</button>`:''}`:'<p class="muted">No activity</p>'}</div>`}
+window._ACT_ALL=window._ACT_ALL||{};
+if(!window._ACT_MORE_BOUND){window._ACT_MORE_BOUND=true;
+ document.addEventListener('click',e=>{const b=e.target.closest('#actlog .actmore');if(!b)return;
+  window._ACT_ALL[b.dataset.id]=!b.dataset.fewer;const a=A.find(x=>x.id===b.dataset.id);if(!a)return;
+  const el=$('#actlog');if(el)el.outerHTML=activityPanel(a)})}
+
 const _detail=detail;
 detail=function(id){_detail(id);const a=A.find(x=>x.id===id);if(!a)return;
  const cards=[...document.querySelectorAll('.dgrid > div:first-child > .card')];const notes=cards.find(c=>c.querySelector('h2')?.textContent==='Notes');if(notes)notes.outerHTML=activityPanel(a);
@@ -208,9 +244,14 @@ nav();
 
 /* ===== v1.4.0: Found date in header + Best / Worst / What the job really is ===== */
 const insList=t=>{const l=String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);return l.length?`<ul class="ins">${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="muted small">Not written yet</p>'};
+function realBlock(text){const{plain}=splitReal(text);if(!plain)return'<p class="muted small">Not written yet</p>';
+ let p=plain.replace(/^Plain English:\s*/i,'').replace(/(?<=\.)\s+(Recommendation:)/i,'\n\n$1').trim();if(p)p=p[0].toUpperCase()+p.slice(1);
+ if(/^[-*•]\s/m.test(p)&&p.split('\n').every(l=>!l.trim()||/^[-*•]\s/.test(l)))return insList(p);
+ const paras=p.split(/\n{2,}/).map(x=>x.trim()).filter(Boolean);
+ return paras.map(x=>`<p>${esc(x).replace(/\n/g,'<br>')}</p>`).join('')}
 function insightsCard(a){return`<div class="card insights" style="margin-bottom:16px"><h2>🧭 My take on this job</h2>
  <div class="insg"><div class="ib good"><h3>👍 Best aspects</h3>${insList(a.best)}</div><div class="ib bad"><h3>👎 Worst aspects</h3>${insList(a.worst)}</div></div>
- <div class="ib real"><h3>🗣 What the job really is</h3>${a.real?`<p>${esc(a.real)}</p>`:'<p class="muted small">Not written yet</p>'}</div>
+ <div class="ib real"><h3>🗣 What the job really is</h3>${a.real?realBlock(a.real):'<p class="muted small">Not written yet</p>'}</div>
  <div class="small muted">Opinion, based on the posting and your background.</div></div>`}
 const _detail14=detail;detail=function(id){_detail14(id);const a=A.find(x=>x.id===id);if(!a)return;
  const hd=document.querySelector('#app > .card .small.muted');if(hd&&!hd.querySelector('.fd'))hd.insertAdjacentHTML('beforeend',` · <span class="fd">Found ${a.found?fmtD(a.found)+', '+a.found.slice(0,4):'—'}</span>`);
