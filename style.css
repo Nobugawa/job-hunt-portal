@@ -241,3 +241,16 @@ main{max-width:1640px}
 .ppdocs .ppmain{flex:0 0 auto;width:100%}
 .ppdocs .ppfiles{align-items:flex-start}
 .ppdocs .ppfile{justify-content:flex-start}
+
+/* v1.7.5 activity log + readable "what the job really is" */
+.insights .real p{margin:0 0 10px;line-height:1.55;white-space:normal}
+.insights .real p:last-child{margin-bottom:0}
+.act{margin-top:4px}
+.act .ai{align-items:flex-start}
+.act .acttxt{line-height:1.5;word-break:break-word}
+.act .acttxt code{font-size:12px;background:#f4f6fa;padding:1px 5px;border-radius:4px}
+.actfiles{margin-top:4px;font-size:12px;color:#64748b}
+.actfiles summary{cursor:pointer;user-select:none}
+.actfiles code{display:inline-block;margin:2px 6px 0 0;font-size:12px;background:#f4f6fa;padding:1px 6px;border-radius:4px}
+.actmore{margin-top:10px}
+#actlog h2 .small{font-weight:500}
