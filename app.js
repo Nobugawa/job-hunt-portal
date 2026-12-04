@@ -211,7 +211,7 @@ detail=function(id){_detail11(id);const a=A.find(x=>x.id===id);if(!a)return;
  const kv=document.querySelector('.dgrid .card dl.kv');
  if(kv)kv.insertAdjacentHTML('afterbegin',`<dt>Found</dt><dd>${a.found?fmtD(a.found)+', '+a.found.slice(0,4):'—'}</dd><dt>Posted</dt><dd>${a.posted?fmtD(a.posted)+', '+a.posted.slice(0,4):'—'}</dd><dt>Applicants</dt><dd>${a.applicants!=null?esc(a.applicants):'—'}</dd><dt>Medical (employer-paid)</dt><dd>${a.medical?esc(a.medical):'—'}</dd><dt>Travel</dt><dd>${a.travel?esc(a.travel):'—'}</dd>`);
  const docs=[...document.querySelectorAll('dd.small')].filter(d=>d.textContent.startsWith('📄'));
- [a.resume,a.letter].forEach((p,i)=>{const d=docs[i];if(!d)return;if(p&&p.endsWith('.pdf')){d.innerHTML=`<a href="#" class="doclink">📄 ${esc(p.split('/').pop())}</a>`;d.querySelector('a').onclick=ev=>{ev.preventDefault();openDoc(p,ev.target)}}else d.innerHTML='<span class="muted">—</span>'});
+ [a.resume,a.letter].forEach((p,i)=>{const d=docs[i];if(!d)return;if(p&&p.endsWith('.pdf')){d.innerHTML=`<a href="#" class="doclink">📄 ${esc(p.split('/').pop())}</a>`;d.querySelector('a').onclick=ev=>{ev.preventDefault();openDoc(p,ev.target)}}else d.innerHTML=p?`<span class="muted">${esc(p)}</span>`:'<span class="muted">—</span>'});
  const col=document.querySelector('.dgrid > div:first-child');if(col){col.insertAdjacentHTML('afterbegin',notesCard());
   $('#una').onclick=async()=>{const b=$('#unb').value.trim();if(!b)return;$('#una').disabled=true;$('#unm').textContent='Saving…';
    const{error}=await window.SB.from('user_notes').insert({application_id:a.id,company_id:null,body:b});$('#una').disabled=false;
