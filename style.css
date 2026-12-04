@@ -224,3 +224,20 @@ main{max-width:1640px}
 .ppfile .btn.ghost{background:#eef0f4;color:#333}
 .ppnone{font-size:13px;font-weight:600;color:#9a6700;background:#fef6e1;border-radius:8px;padding:6px 10px}
 @media (max-width:640px){.ppfiles{align-items:flex-start}.ppfile{justify-content:flex-start}}
+
+/* v1.7.4 Prep Packages: grouped by role, website link entries, document kind chip */
+.ppgroup{border:1px solid #d9deea;border-left:5px solid #2f5bea;border-radius:12px;padding:12px 14px 6px;background:#f8f9fc;margin-bottom:14px}
+.ppgroup.past{border-left-color:#c7ccd8}
+.ppgh{margin-bottom:8px}
+.ppgh .ppco{font-size:17px;font-weight:700}
+.ppdocs{display:flex;flex-direction:column;gap:8px}
+.ppdocs .ppitem{background:#fff}
+.ppdoctitle{font-size:14.5px;font-weight:600}
+.ppdoctitle .muted{font-weight:400}
+.chip.ppkind{background:#eef2ff;color:#3730a3;font-weight:600;margin-left:6px}
+.ppfile.pplink .btn{background:#0f766e;color:#fff}
+/* v1.7.4: inside a role group, put the file buttons under the document text so long file names never overlap it */
+.ppdocs .ppitem{flex-direction:column;gap:8px}
+.ppdocs .ppmain{flex:0 0 auto;width:100%}
+.ppdocs .ppfiles{align-items:flex-start}
+.ppdocs .ppfile{justify-content:flex-start}
