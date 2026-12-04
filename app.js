@@ -963,21 +963,40 @@ function ppSorted(list){const up=list.filter(ppUpcoming).sort((a,b)=>ppDate(a.in
 function ppStatus(p){return ppUpcoming(p)?'<span class="chip ppup">Upcoming</span>':'<span class="chip pppast">Past</span>'}
 function ppFiles(p){const f=Array.isArray(p.files)?p.files:[];
  if(p.status==='not_built'||!f.length)return `<span class="ppnone">${esc(p.status==='not_built'?(p.title||'Prep package not built yet'):'No file')}</span>`;
- return f.map(x=>`<span class="ppfile"><span class="ppfn">📄 ${esc(x.name||x.path.split('/').pop())}</span>
+ return f.map(x=>{
+  if(x.url){const safe=/^https:\/\//i.test(x.url)?x.url:'#';
+   return `<span class="ppfile pplink"><span class="ppfn">🔗 ${esc(x.name||x.url)}</span>
+  <a href="${esc(safe)}" target="_blank" rel="noopener noreferrer" class="btn">${esc(x.label||'Open link')} ↗</a></span>`}
+  const nm=x.name||(x.path||'').split('/').pop();
+  return `<span class="ppfile"><span class="ppfn">📄 ${esc(nm)}</span>
   <a href="#" class="btn ppopen" data-p="${esc(x.path)}">Open ${esc(x.label||'')}</a>
-  <a href="#" class="btn ghost ppdl" data-p="${esc(x.path)}" data-n="${esc(x.name||x.path.split('/').pop())}">Download</a></span>`).join('')}
-function ppItem(p,showApp){const a=p.application_id&&A.find(x=>x.id===p.application_id);
+  <a href="#" class="btn ghost ppdl" data-p="${esc(x.path)}" data-n="${esc(nm)}">Download</a></span>`}).join('')}
+function ppItem(p,showApp,opt){const inGroup=!!(opt&&opt.inGroup);const a=p.application_id&&A.find(x=>x.id===p.application_id);
  return `<div class="ppitem${ppUpcoming(p)?'':' past'}"><div class="ppmain">
-  <div class="ppco">${showApp&&p.application_id?(a?`<a href="#/app/${esc(p.application_id)}">${esc(p.company)}</a>`:esc(p.company))+` <span class="small muted">${esc(p.application_id)}</span>`:esc(p.company)}</div>
+  ${inGroup?'':`<div class="ppco">${showApp&&p.application_id?(a?`<a href="#/app/${esc(p.application_id)}">${esc(p.company)}</a>`:esc(p.company))+` <span class="small muted">${esc(p.application_id)}</span>`:esc(p.company)}</div>
   <div class="pprole">${esc(p.role)} ${ppStatus(p)}</div>
-  <div class="small"><b>Interview:</b> ${esc(ppWhen(p))}</div>
-  ${p.interview_note?`<div class="small muted">${esc(p.interview_note)}</div>`:''}
-  ${p.status==='not_built'?'':`<div class="small"><b>Document:</b> ${esc(p.title)}${p.doc_stamp?` <span class="muted">· dated ${esc(p.doc_stamp)}</span>`:''}</div>`}
+  <div class="small"><b>Interview:</b> ${esc(ppWhen(p))}</div>`}
+  ${p.interview_note&&!inGroup?`<div class="small muted">${esc(p.interview_note)}</div>`:''}
+  ${p.status==='not_built'?'':`<div class="${inGroup?'ppdoctitle':'small'}"><b>Document:</b> ${esc(p.title)}${p.doc_stamp?` <span class="muted">· dated ${esc(p.doc_stamp)}</span>`:''}${p.doc_kind?` <span class="chip ppkind">${esc(p.doc_kind)}</span>`:''}</div>`}
+  ${p.interview_note&&inGroup?`<div class="small muted">${esc(p.interview_note)}</div>`:''}
   ${p.notes?`<div class="small muted">${esc(p.notes)}</div>`:''}</div>
   <div class="ppfiles">${ppFiles(p)}</div></div>`}
 function ppBind(root){if(!root)return;
  root.querySelectorAll('.ppopen').forEach(b=>b.onclick=ev=>{ev.preventDefault();openDoc(b.dataset.p,b)});
  root.querySelectorAll('.ppdl').forEach(b=>b.onclick=ev=>{ev.preventDefault();openDoc(b.dataset.p,b,b.dataset.n)})}
+/* v1.7.4: group the Prep Packages tab by role (JH ID). Roles keep the upcoming-first / past order of their
+   interview; inside a role, documents are ordered by doc_order (lower first), then newest document first. */
+const ppKey=p=>p.application_id||('co:'+p.company);
+function ppDocOrder(a,b){const x=a.doc_order==null?1e9:+a.doc_order,y=b.doc_order==null?1e9:+b.doc_order;if(x!==y)return x-y;
+ return String(b.doc_stamp||'').localeCompare(String(a.doc_stamp||''))}
+function ppGrouped(list){const groups=[],idx={};
+ list.forEach(p=>{const k=ppKey(p);if(idx[k]==null){idx[k]=groups.length;groups.push([])}groups[idx[k]].push(p)});
+ return groups.map(g=>{g=g.slice().sort(ppDocOrder);const h=g[0];const a=h.application_id&&A.find(x=>x.id===h.application_id);
+  const up=g.some(ppUpcoming);
+  const when=[...new Set(g.map(ppWhen))].map(esc).join('<br>');
+  return `<section class="ppgroup${up?'':' past'}"><div class="ppgh"><div class="ppco">${h.application_id?(a?`<a href="#/app/${esc(h.application_id)}">${esc(h.company)}</a>`:esc(h.company)):esc(h.company)} ${h.application_id?`<span class="small muted">${esc(h.application_id)}</span>`:''} ${up?'<span class="chip ppup">Upcoming</span>':'<span class="chip pppast">Past</span>'}</div>
+   <div class="pprole">${esc(h.role)}</div><div class="small"><b>Interview:</b> ${when}</div></div>
+   <div class="ppdocs">${g.map(p=>ppItem(p,false,{inGroup:true})).join('')}</div></section>`}).join('')}
 const PPF={f:'all'};
 function ppPage(){document.querySelectorAll('nav a').forEach(x=>x.classList.toggle('on',x.dataset.v==='prep'));
  const all=ppSorted(window.PP||[]);const nUp=all.filter(ppUpcoming).length;
@@ -985,12 +1004,12 @@ function ppPage(){document.querySelectorAll('nav a').forEach(x=>x.classList.togg
  $('#app').innerHTML=`<div class="card" id="pppage"><div class="pphd"><div><h1>📚 Prep Packages</h1><p class="sub muted">Interview prep documents in one place, so you don't have to dig through the chat. Upcoming interviews first (soonest at the top), then past ones (most recent first). Files open from private storage with a short-lived link.</p></div></div>
   <div class="ppseg">${[['all',`All (${all.length})`],['upcoming',`Upcoming (${nUp})`],['past',`Past (${all.length-nUp})`]].map(([k,l])=>`<button type="button" data-f="${k}" class="${PPF.f===k?'on':''}">${l}</button>`).join('')}</div>
   ${window.PP_OK===false?'<p class="small" style="color:#b42318">Prep Packages table not set up yet (run alter_v173_prep_packages.sql).</p>':''}
-  <div class="pplist">${list.length?list.map(p=>ppItem(p,true)).join(''):'<p class="muted">No prep packages here yet.</p>'}</div></div>`;
+  <div class="pplist">${list.length?ppGrouped(list):'<p class="muted">No prep packages here yet.</p>'}</div></div>`;
  document.querySelectorAll('#pppage .ppseg button').forEach(b=>b.onclick=()=>{PPF.f=b.dataset.f;ppPage()});
  ppBind($('#pppage'))}
-function ppCard(a){const list=ppSorted((window.PP||[]).filter(p=>p.application_id===a.id));
- return `<div class="card" id="ppcard" style="margin-bottom:16px"><h2>📚 Prep packages${list.length?` <span class="small muted">· ${list.length}</span>`:''} <a href="#/prep" class="small" style="font-weight:400;float:right">All prep packages →</a></h2>
-  ${list.length?`<div class="pplist">${list.map(p=>ppItem(p,false)).join('')}</div>`:'<p class="small muted">No prep package for this role yet.</p>'}</div>`}
+function ppCard(a){const list=(window.PP||[]).filter(p=>p.application_id===a.id).slice().sort(ppDocOrder);
+ return `<div class="card" id="ppcard" style="margin-bottom:16px"><h2>📚 Prep packages${list.length?` <span class="small muted">· ${list.length} document${list.length===1?'':'s'}</span>`:''} <a href="#/prep" class="small" style="font-weight:400;float:right">All prep packages →</a></h2>
+  ${list.length?`<div class="pplist ppdocs ppdetail">${list.map(p=>ppItem(p,false,{inGroup:true})).join('')}</div>`:'<p class="small muted">No prep package for this role yet.</p>'}</div>`}
 function ppMount(a){const old=$('#ppcard');const html=ppCard(a);
  if(old)old.outerHTML=html;else{const col=document.querySelector('.dgrid > div:first-child');if(!col)return;const mr=$('#myrate');
   if(mr&&mr.parentElement===col)mr.insertAdjacentHTML('afterend',html);else col.insertAdjacentHTML('afterbegin',html)}
