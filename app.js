@@ -292,6 +292,9 @@ list=function(){const opts=(arr,v)=>arr.map(x=>`<option ${x===v?'selected':''}>$
  <select id="rt"><option value="">All routes</option>${opts([...new Set(A.map(a=>a.routeN))],F.rt)}</select>
  <input type="date" id="from" value="${F.from}" title="Applied from"><input type="date" id="to" value="${F.to}" title="Applied to">
  <label class="chkf" title="Show only rows you have checked"><input type="checkbox" id="checkedOnly" ${F.checkedOnly?'checked':''}> Checked only</label></div>
+ <div class="searchopts" role="group" aria-label="Search options"><span class="small muted">Search options:</span>
+  <label class="chkf" title="Match the search only as whole words (e.g. &quot;dat&quot; matches DAT-Schaub but not candidates or data)"><input type="checkbox" id="wholeWords" ${F.wholeWords?'checked':''}> Whole words</label>
+  <label class="chkf" title="Search only the company name and role title, not notes or other text"><input type="checkbox" id="titleOnly" ${F.titleOnly?'checked':''}> Title only</label></div>
  <div class="bulkbar"><div class="bulkt">
   <button type="button" class="btn ghost" id="selAll">Select all (visible)</button>
   <button type="button" class="btn ghost" id="selClear">Clear</button>
@@ -309,6 +312,7 @@ list=function(){const opts=(arr,v)=>arr.map(x=>`<option ${x===v?'selected':''}>$
  </tr></thead><tbody id="tb"></tbody></table><div id="cnt" class="small muted" style="margin-top:10px"></div></div>`;
  ['q','st','tr','rt','from','to'].forEach(id=>$('#'+id).oninput=e=>{F[id]=e.target.value;rows()});
  $('#checkedOnly').onchange=e=>{F.checkedOnly=e.target.checked;rows()};
+ ['wholeWords','titleOnly'].forEach(id=>{const c=$('#'+id);if(c)c.onchange=e=>{F[id]=e.target.checked;rows()}});/* v1.7.7 */
  document.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{const k=th.dataset.k;F.dir=F.sort===k?-F.dir:1;F.sort=k;list()});
  $('#selAll').onclick=()=>{const vis=window._LIST_VIS||[];vis.forEach(a=>SEL.add(a.id));saveSel(SEL);rows()};
  $('#selClear').onclick=()=>{SEL=new Set();saveSel(SEL);rows()};
@@ -346,9 +350,21 @@ const F_KEY='jhp_list_filters';
   if(s.dir===1||s.dir===-1)F.dir=s.dir;
   if(s.sort==='applied'&&s.dir===-1&&!s.v155){F.sort='smart';F.dir=1}
   if(typeof s.checkedOnly==='boolean')F.checkedOnly=s.checkedOnly;
+  if(typeof s.wholeWords==='boolean')F.wholeWords=s.wholeWords;if(typeof s.titleOnly==='boolean')F.titleOnly=s.titleOnly;/* v1.7.7 */
 }}catch(e){}})();
-const saveF=()=>{try{sessionStorage.setItem(F_KEY,JSON.stringify({q:F.q,st:F.st,tr:F.tr,rt:F.rt,from:F.from,to:F.to,sort:F.sort,dir:F.dir,checkedOnly:!!F.checkedOnly,v155:1}))}catch(e){}};
-function filteredApps(){const q=(F.q||'').toLowerCase();let r=A.filter(a=>(!q||[a.company,a.role,a.notes,a.location,a.id].join(' ').toLowerCase().includes(q))&&(!F.st||a.status===F.st)&&(!F.tr||a.track===F.tr)&&(!F.rt||a.routeN===F.rt)&&(!F.from||a.applied>=F.from)&&(!F.to||(a.applied&&a.applied<=F.to))&&(!F.checkedOnly||SEL.has(a.id)));
+const saveF=()=>{try{sessionStorage.setItem(F_KEY,JSON.stringify({q:F.q,st:F.st,tr:F.tr,rt:F.rt,from:F.from,to:F.to,sort:F.sort,dir:F.dir,checkedOnly:!!F.checkedOnly,wholeWords:!!F.wholeWords,titleOnly:!!F.titleOnly,v155:1}))}catch(e){}};
+/* v1.7.7: optional search options. Default (both off) = the original case-insensitive substring match over company, role, notes(+outstanding), location, JH-ID. */
+const reEsc177=s=>String(s).replace(/[.*+?^{}()|[\]\\]/g,'\\$&');
+const isWordCh177=c=>/[\p{L}\p{N}_]/u.test(c);
+function wholeWordRe177(q){const t=String(q).trim();if(!t)return null;
+ const body=t.split(/\s+/).map(reEsc177).join('[\\s\\-\u2010-\u2015\\/]+');/* multi-word: words in order, separated by spaces, hyphens or slashes */
+ const pre=isWordCh177(t[0])?'(?<![\\p{L}\\p{N}_])':'', post=isWordCh177(t[t.length-1])?'(?![\\p{L}\\p{N}_])':'';
+ try{return new RegExp(pre+body+post,'iu')}catch(e){return null}}
+function searchHit177(a,q){ /* q is already lower-cased */
+ const hay=(F.titleOnly?[a.company,a.role]:[a.company,a.role,a.notes,a.location,a.id]).map(x=>x==null?'':String(x)).join(' ').toLowerCase();
+ if(!F.wholeWords)return hay.includes(q);
+ const re=wholeWordRe177(F.q);return re?re.test(hay):hay.includes(q)}
+function filteredApps(){const q=(F.q||'').toLowerCase();let r=A.filter(a=>(!q||searchHit177(a,q))&&(!F.st||a.status===F.st)&&(!F.tr||a.track===F.tr)&&(!F.rt||a.routeN===F.rt)&&(!F.from||a.applied>=F.from)&&(!F.to||(a.applied&&a.applied<=F.to))&&(!F.checkedOnly||SEL.has(a.id)));
  if(F.sort==='smart'){const nd=a=>a.found>a.posted?a.found:(a.posted||a.found||'');r.sort((x,y)=>{const xa=x.applied?1:0,ya=y.applied?1:0;if(xa!==ya)return xa-ya;return xa?String(y.applied).localeCompare(String(x.applied)):nd(y).localeCompare(nd(x))});return r}/* v1.5.5 default: not-applied first (newest found/posted), then applied newest */
  r.sort((x,y)=>String(x[F.sort]||'').localeCompare(String(y[F.sort]||''),undefined,{numeric:true})*(F.dir||1));return r}
 rows=function(){saveF();const r=filteredApps();window._LIST_VIS=r;
