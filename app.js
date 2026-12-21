@@ -1,7 +1,35 @@
 const A=window.APPS,TODAY=window.DATA_AS_OF,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const route=r=>{r=r.toLowerCase();if(!r)return'Unknown';if(r.includes('easy apply'))return'LinkedIn Easy Apply';if(r.includes('email'))return'Email';if(r.includes('linkedin'))return'LinkedIn → company site';if(r.includes('agency'))return'Agency';return'Company site / ATS'};
-A.forEach(a=>{a.routeN=route(a.route);if(/interview|replied|call scheduled/i.test(a.notes)&&a.status==='Applied')a.status2='Interview'});
+/* v1.7.8: interview/reply evidence. status2 stays the CURRENT interview flag used by the pipeline
+   and follow-ups. The dashboard KPI uses everReachedInterviewReply so a later Rejected/Closed
+   status does not erase an interview that already happened.
+   ATS notes such as "previously interviewed No", "previously interviewed = No", and "no interview"
+   are stripped before matching, and pasted job descriptions are ignored. */
+const INTERVIEW_NEG=/previously interviewed\s*[=:]?\s*no|interviewed\s*[=:]?\s*no|\bno interviews?\b|\bnot interviewed\b|\bnever interviewed\b|\bwithout (?:an )?interview\b/gi;
+const isJdDump=t=>/^FULL JOB DESCRIPTION/i.test(String(t||'').trim());
+function interviewTextHit(text){
+  if(!text||isJdDump(text))return false;
+  const t=String(text).replace(INTERVIEW_NEG,' ').replace(/\bscreening questions?\b/gi,' ').replace(/\binterview-only\b/gi,' ');
+  if(/\b(interview invite|interview scheduled|interview rescheduled|interview confirmed|phone screen|recruiter screen|screening booked|teams screening|next round|call scheduled)\b/i.test(t))return true;
+  if(/\bstatus\s*(?:->|→|set to|remains|unchanged)\s*\(?interview\)?/i.test(t))return true;
+  if(/\bafter (?:the )?interview(?: stage)?\b/i.test(t))return true;
+  return /\binterviews?\b/i.test(t);
+}
+function replyTextHit(text){
+  if(!text||isJdDump(text))return false;
+  const t=String(text);
+  if(/\b(?:philos kim|philos|he|she|user) replied\b/i.test(t)&&!/\b(?!philos\b|he\b|she\b|user\b)[A-Za-z][\w.'-]* replied\b/i.test(t))return false;
+  return /\breplied\b[\s\S]{0,140}\b(invite|availability|interview|screen|schedule)\b/i.test(t);
+}
+function roleInterviewTexts(a){
+  const out=[a.notes||''];
+  (window.ACTIVITIES||[]).forEach(x=>{if(x.appId===a.id)out.push(x.text||'')});
+  (window.COMMS||[]).forEach(c=>{if(c.appId===a.id){out.push(c.summary||'');out.push(c.text||'')}});
+  return out;
+}
+function interviewEvidence(a){return roleInterviewTexts(a).some(t=>interviewTextHit(t)||replyTextHit(t))}
+A.forEach(a=>{a.routeN=route(a.route);if(a.status==='Applied'&&interviewEvidence(a))a.status2='Interview'});
 const stCls=s=>'s-'+(s||'').split(' ')[0];const chip=s=>`<span class="chip ${stCls(s)}">${esc(s)}</span>`;
 const tchip=a=>`<span class="chip t-${a.track}" title="${a.trackInferred?'Inferred from role/pay':'From notes'}">Track ${a.track}${a.trackInferred?'*':''}</span>`;
 const TR={A:'Director, $150k+',B:'Founder-led manager, ~$110k+',C:'Supply chain software'};
@@ -28,10 +56,18 @@ const pipeStatus=a=>{
 };
 /* Total applied = every role that was ever submitted, not only current status Applied. */
 const everApplied=a=>!!(a.applied||['Applied','Interview','Rejected','Offer'].includes(pipeStatus(a)));
+/* Interviews / replies = every role that ever reached an interview or a positive reply,
+   including roles whose current status is Rejected, Closed, or Offer. */
+const everReachedInterviewReply=a=>{
+  if(a.status2==='Interview'||a.status==='Interview'||a.statusRaw==='Interview')return true;
+  if(a.status==='Offer'||/^Offer\b/i.test(a.statusRaw||''))return true;
+  if((window.PP||[]).some(p=>p.application_id===a.id))return true;
+  return interviewEvidence(a);
+};
 function dash(){
  const total=A.length,ap=A.filter(everApplied),wk=addD(TODAY,-7);
  const week=ap.filter(a=>a.applied>wk);
- const replies=A.filter(a=>a.status2);
+ const replies=A.filter(everReachedInterviewReply);
  const rejections=A.filter(a=>pipeStatus(a)==='Rejected');
  const pr=A.filter(a=>a.status==='Package ready');
  const skipped=A.filter(a=>pipeStatus(a)==='Skipped');
@@ -56,7 +92,7 @@ function dash(){
  const pipeSum=shown.reduce((s,[l])=>s+(counts[l]||0),0);
  $('#app').innerHTML=`<h1>${greet()}, Philos</h1><p class="sub">${ap.length} applications out · ${pr.length} packages ready to send</p>
  <div class="kpis">${k.map(([l,n,c,p])=>`<div class="card kpi" style="--c:${c}"><div class="n">${n}</div><div class="l">${l}</div>${p?`<div class="pct">${p}</div>`:''}</div>`).join('')}</div>
- <p class="small muted kpi-note">Total applied counts every role that was submitted — Applied, Interview, Rejected, and Closed after applying.</p>
+ <p class="small muted kpi-note">Total applied counts every role that was submitted — Applied, Interview, Rejected, and Closed after applying. Interviews / replies counts every role that reached an interview or reply, even if it was later marked Rejected or Closed.</p>
  <div class="grid2"><div class="card"><h2>Pipeline by status</h2>${bars}<div class="small muted" style="margin-top:8px">${pipeSum} of ${total} roles</div></div>
  <div class="card"><h2>⚡ Action needed</h2><ul class="list">
  ${(window.ACTION_ITEMS||[]).map(i=>`<li><b>${esc(i.title)}</b><div class="small muted">${esc(i.detail||'')}${i.due_date?' · due '+fmtD(i.due_date):''}</div></li>`).join('')}
